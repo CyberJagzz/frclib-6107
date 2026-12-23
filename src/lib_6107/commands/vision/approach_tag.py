@@ -1,3 +1,19 @@
+# ------------------------------------------------------------------------ #
+#      o-o      o                o                                         #
+#     /         |                |                                         #
+#    O     o  o O-o  o-o o-o     |  oo o--o o-o o-o                        #
+#     \    |  | |  | |-' |   \   o | | |  |  /   /                         #
+#      o-o o--O o-o  o-o o    o-o  o-o-o--O o-o o-o                        #
+#             |                           |                                #
+#          o--o                        o--o                                #
+#                        o--o      o         o                             #
+#                        |   |     |         |  o                          #
+#                        O-Oo  o-o O-o  o-o -o-    o-o o-o                 #
+#                        |  \  | | |  | | |  |  | |     \                  #
+#                        o   o o-o o-o  o-o  o  |  o-o o-o                 #
+#                                                                          #
+#    Jemison High School - Huntsville Alabama                              #
+# ------------------------------------------------------------------------ #
 #
 # Copyright (c) FIRST and other WPILib contributors.
 # Open Source Software; you can modify and/or share it under the terms of
@@ -5,24 +21,26 @@
 #
 
 import math
-from typing import Callable, Optional
+from collections.abc import Callable
+from typing import TYPE_CHECKING
 
-from commands2 import Command
 from pathplannerlib.auto import NamedCommands
-from wpilib import SmartDashboard, Timer
-from wpimath.geometry import Rotation2d, Translation2d
+from wpilib import Timer
+from wpimath import Rotation2d, Translation2d
 from wpimath.units import meters, percent, seconds
 
 from lib_6107.commands.command import BaseCommand
 from lib_6107.commands.drivetrain.aimtodirection import AimToDirectionConstants
 from lib_6107.commands.drivetrain.gotopoint import GoToPointConstants
-from lib_6107.pykit.networktables.loggeddashboardchooser import LoggedDashboardChooser
+from lib_6107.dashboard.numerical_chooser import FloatEditBox
 from lib_6107.subsystems.vision.visionsubsystem import VisionSubsystem
-# from robot_2026.subsystems.swervedrive.drivesubsystem import DriveSubsystem
+
+if TYPE_CHECKING:
+    from lib_6107.subsystems.drivetrain.drivesubsystem import DriveSubsystem
 
 
 class Tunable:
-    _choosers = {}
+    """A numeric approach setting editable from Elastic (a ``FloatEditBox``) unless fixed by ``settings``."""
 
     def __init__(self, settings, prefix, name, default, min_max_range):  # pylint: disable=too-many-positional-arguments
         if settings is not None:
@@ -36,27 +54,12 @@ class Tunable:
                 self.chooser = None
                 return
 
-        self.value = None
-        self.chooser = Tunable._choosers.get(prefix + name)
-        if self.chooser is not None:
-            return
-
-        # if that chooser was not created yet, create it now
-        Tunable._choosers[prefix + name] = self.chooser = LoggedDashboardChooser(prefix + name)
-
-        for index, factor in enumerate([0, 0.1, 0.17, 0.25, 0.35, 0.5, 0.7, 1.0, 1.4, 2.0, 2.8, 4.0]):
-            label, value = f"{factor * default}", factor * default
-
-            if min_max_range[0] <= value <= min_max_range[1]:
-
-                if factor == 1.0:
-                    self.chooser.setDefaultOption(label, value)
-                else:
-                    self.chooser.addOption(label, value)
+        self.value = float(default)
+        self.chooser = FloatEditBox(prefix + name, float(default), float(min_max_range[0]), float(min_max_range[1]))
 
     def fetch(self):
-        if self.chooser is not None:
-            self.value = self.chooser.get_selected()
+        if self.chooser is not None and self.chooser.value is not None:
+            self.value = self.chooser.value
 
     def __call__(self, *args, **kwargs):
         self.fetch()
@@ -67,18 +70,22 @@ class ApproachTag(BaseCommand):  # pylint: disable=too-many-instance-attributes
     """
     Align the swerve robot to AprilTag precisely and then optionally slowly push it forward for a split second
     """
-    def __init__(self, drivetrain: 'DriveSubsystem',    # pylint: disable=too-many-arguments,too-many-positional-arguments
-                 camera: Optional[VisionSubsystem] = None,
-                 specific_heading: Optional[Rotation2d | Callable[[], Rotation2d]] = None,
-                 speed: Optional[float]=1.0,
-                 reverse: Optional[bool]=False,
-                 settings: Optional[dict | None] = None,
-                 push_forward: Optional[seconds | Callable[[], seconds]] = 0.0,  # length of final approach
-                 push_forward_min_distance: Optional[meters] = 0.0,  # length of final approach in minimum distance
-                 final_approach_obj_size: Optional[percent] = 10.0,
-                 detection_timeout: Optional[seconds] = 2.0,
-                 camera_minimum_fps: Optional[int | float] = 4.0,
-                 dashboard_name: Optional[str] = ""):
+
+    def __init__(
+        self,
+        drivetrain: DriveSubsystem,  # pylint: disable=too-many-arguments,too-many-positional-arguments
+        camera: VisionSubsystem | None = None,
+        specific_heading: Rotation2d | Callable[[], Rotation2d] | None = None,
+        speed: float | None = 1.0,
+        reverse: bool | None = False,
+        settings: dict | None = None,
+        push_forward: seconds | Callable[[], seconds] | None = 0.0,  # length of final approach
+        push_forward_min_distance: meters | None = 0.0,  # length of final approach in minimum distance
+        final_approach_obj_size: percent | None = 10.0,
+        detection_timeout: seconds | None = 2.0,
+        camera_minimum_fps: int | float | None = 4.0,
+        dashboard_name: str | None = "",
+    ):
         """
         Align the swerve robot to AprilTag precisely and then optionally slowly push it forward for a split second
 
@@ -93,7 +100,7 @@ class ApproachTag(BaseCommand):  # pylint: disable=too-many-instance-attributes
         """
         super().__init__(drivetrain)
 
-        self._camera = camera or drivetrain.container.camera('rear' if reverse else 'front')
+        self._camera = camera or drivetrain.container.camera("rear" if reverse else "front")
 
         # TODO: Refactor to use pykit I/O Input values
         # assert hasattr(self._camera,
@@ -103,8 +110,8 @@ class ApproachTag(BaseCommand):  # pylint: disable=too-many-instance-attributes
         #                "get_seconds_since_last_heartbeat"), "vision must have a `get_seconds_since_last_heartbeat"
         # assert hasattr(drivetrain, "drive"), "drivetrain must have a `drive()` function, because we need a swerve drive"
 
-        self.addRequirements(self._camera)
-        self.addRequirements(drivetrain)
+        self.add_requirements(self._camera)
+        self.add_requirements(drivetrain)
 
         self._start_time: float = 0
         self._reverse = reverse
@@ -115,19 +122,20 @@ class ApproachTag(BaseCommand):  # pylint: disable=too-many-instance-attributes
         self._push_forward_seconds = push_forward
 
         if self._push_forward_seconds is None:
-            self._push_forward_seconds = Tunable(settings, dashboard_name,
-                                                 "BrakeDst", 1.0,
-                                                 (0.0, 10.0))
+            self._push_forward_seconds = Tunable(settings, dashboard_name, "BrakeDst", 1.0, (0.0, 10.0))
         elif not callable(self._push_forward_seconds):
             self._push_forward_seconds = lambda: push_forward
 
         self._final_approach_speed = None
         self._tag_to_final_approach_point = None  # will be assigned in initialize()
 
-        assert detection_timeout > 0, f"non-positive detectionTimeoutSeconds={detection_timeout}"
+        if detection_timeout <= 0:
+            raise ValueError(f"non-positive detectionTimeoutSeconds={detection_timeout}")
+
         self._detection_timeout = detection_timeout
 
-        assert camera_minimum_fps > 0, f"non-positive cameraMinimumFps={camera_minimum_fps}"
+        if camera_minimum_fps <= 0:
+            raise ValueError(f"non-positive cameraMinimumFps={camera_minimum_fps}")
         self._frame_timeout: seconds = 1.0 / camera_minimum_fps
 
         # setting the target heading in a way that works for all cases
@@ -161,18 +169,19 @@ class ApproachTag(BaseCommand):  # pylint: disable=too-many-instance-attributes
         self.init_tunables(settings, dashboard_name)
 
     @staticmethod
-    def pathplanner_register(drivetrain: 'DriveSubsystem') -> None:
+    def pathplanner_register(drivetrain: DriveSubsystem) -> None:
         """
         This command factory can be used with register this command
         and make it available from within PathPlanner
         """
+
         def command(**kwargs) -> ApproachTag:
             return ApproachTag(drivetrain, **kwargs)
 
         # Register the function itself
-        NamedCommands.registerCommand(command().name, command())
+        NamedCommands.register_command(command().name, command())
 
-    def is_ready(self, min_required_object_size = 0.3):
+    def is_ready(self, min_required_object_size=0.3):
         return self._camera.valid and self._camera.area > min_required_object_size
 
     def init_tunables(self, settings, prefix):
@@ -180,10 +189,10 @@ class ApproachTag(BaseCommand):  # pylint: disable=too-many-instance-attributes
         self.KPMULT_ROTATION = Tunable(settings, prefix, "GainRot", 0.8, (0.1, 8.0))  # gail for how quickly to rotate
 
         # acceptable width of glide path, in inches
-        self.GLIDE_PATH_WIDTH_INCHES = Tunable(settings, prefix, "Tolernce", 2.0, (0.5, 4.0))
+        self.GLIDE_PATH_WIDTH_INCHES = Tunable(settings, prefix, "Tolerance", 2.0, (0.5, 4.0))
 
         # if plus minus 30 degrees from desired heading, forward motion is allowed before final approach
-        self.DESIRED_HEADING_RADIUS = Tunable(settings, prefix, "Headng+-", 30, (5, 45))
+        self.DESIRED_HEADING_RADIUS = Tunable(settings, prefix, "Heading+-", 30, (5, 45))
 
         # shape pre final approach: 2 = use parabola for before-final-approach trajectory, 3.0 = use cubic curve, etc.
         self.APPROACH_SHAPE = Tunable(settings, prefix, "TrjShape", 3.0, (2.0, 8.0))
@@ -210,14 +219,14 @@ class ApproachTag(BaseCommand):  # pylint: disable=too-many-instance-attributes
         for t in self.tunables:
             t.fetch()
 
-        kp_mult_tran = self.KPMULT_TRANSLATION.value
+        # kp_mult_tran = self.KPMULT_TRANSLATION.value  # TODO: Is this needed
         # print(f"ApproachTag: translation gain value {kp_mult_tran}, power={self.APPROACH_SHAPE.value}")
 
         target_degrees = self._target_degrees()
         if target_degrees is None:
             target_degrees = self._drivetrain.heading.degrees()
 
-        self._target_direction = Rotation2d.fromDegrees(target_degrees)
+        self._target_direction = Rotation2d.from_degrees(target_degrees)
         self._reached_glide_path_time = 0.0  # time when reached the glide path
         self._reached_final_approach_time = 0.0  # time when reached the final approach
         self._reached_final_approach_xy = Translation2d(0, 0)
@@ -225,12 +234,14 @@ class ApproachTag(BaseCommand):  # pylint: disable=too-many-instance-attributes
         self._last_seed_object_x = 0.0
         self._last_seed_object_size = 0.0
         self._last_seed_distance_to_tag = 999
-        self._last_seen_object_time = Timer.getFPGATimestamp()
+        self._last_seen_object_time = Timer.get_timestamp()
         self._ever_saw_object = False
         self._finished = ""
 
         # final approach parameters
-        self._tag_to_final_approach_point = self.compute_tag_distance_from_tag_size_on_frame(self._final_approach_object_size)
+        self._tag_to_final_approach_point = self.compute_tag_distance_from_tag_size_on_frame(
+            self._final_approach_object_size
+        )
         self._final_approach_speed = 0
 
         self._final_approach_seconds = max([0, self._push_forward_seconds()])
@@ -238,7 +249,7 @@ class ApproachTag(BaseCommand):  # pylint: disable=too-many-instance-attributes
             self._final_approach_speed = self.compute_proportional_speed(self._tag_to_final_approach_point)
 
         # debugging info
-        self._start_time = Timer.getFPGATimestamp()
+        self._start_time = Timer.get_timestamp()
         self._last_state = -1
         self._last_warnings = None
 
@@ -246,7 +257,7 @@ class ApproachTag(BaseCommand):  # pylint: disable=too-many-instance-attributes
         """
         The main body of a command. Called repeatedly while the command is scheduled.
         """
-        now = Timer.getFPGATimestamp()
+        now = Timer.get_timestamp()
 
         # 0. look at the vision
         self.update_vision(now)
@@ -263,9 +274,11 @@ class ApproachTag(BaseCommand):  # pylint: disable=too-many-instance-attributes
         fwd_speed, left_speed, distance_to_glide_path = self.get_vision_based_swerve_speed(now)
 
         # 3. have we reached the glide path?
-        if self.has_reached_glide_path(degrees_left_to_rotate, distance_to_glide_path):
-            if self._reached_glide_path_time == 0:
-                self._reached_glide_path_time = now
+        if (
+            self.has_reached_glide_path(degrees_left_to_rotate, distance_to_glide_path)
+            and self._reached_glide_path_time == 0
+        ):
+            self._reached_glide_path_time = now
 
         # 4. be careful with forward speed
         warnings = None
@@ -292,8 +305,14 @@ class ApproachTag(BaseCommand):  # pylint: disable=too-many-instance-attributes
             # - slow down if the visual estimate is old, if heading is not right yet, or if rotating away
             close_to_edge = 0
 
-            if self._ever_saw_object and self.OUT_OF_SIGHT_ALLOWED.value == 0 and self._last_seed_object_x * rotation_speed > 0:
-                close_to_edge = abs(self._last_seed_object_x) / 5.0  # rotating away from the object in frame? slow this down!
+            if (
+                self._ever_saw_object
+                and self.OUT_OF_SIGHT_ALLOWED.value == 0
+                and self._last_seed_object_x * rotation_speed > 0
+            ):
+                close_to_edge = (
+                    abs(self._last_seed_object_x) / 5.0
+                )  # rotating away from the object in frame? slow this down!
 
             far_from_desired_heading = abs(degrees_left_to_rotate) / self.DESIRED_HEADING_RADIUS.value
 
@@ -314,7 +333,7 @@ class ApproachTag(BaseCommand):  # pylint: disable=too-many-instance-attributes
                 rotation_speed *= max(0.0, 1 - max(vision_old, close_to_edge))
 
         # 5. drive!
-        if self._reverse:     # TODO: Make sure parameters are meters_per_second and radians_per_second
+        if self._reverse:  # TODO: Make sure parameters are meters_per_second and radians_per_second
             self._drivetrain.drive(-fwd_speed, -left_speed, rotation_speed, field_relative=False)
         else:
             self._drivetrain.drive(fwd_speed, left_speed, rotation_speed, field_relative=False)
@@ -323,12 +342,12 @@ class ApproachTag(BaseCommand):  # pylint: disable=too-many-instance-attributes
         state = self.get_state()
 
         if state != self._last_state or warnings != self._last_warnings:
-            SmartDashboard.putString(f"command/{self._name}", warnings or self.STATE_NAMES[state])
+            self.record_status(warnings or self.STATE_NAMES[state])
 
         self._last_state = state
         self._last_warnings = warnings
 
-    def isFinished(self) -> bool:
+    def is_finished(self) -> bool:
         """
         Whether the command has finished. Once a command finishes, the scheduler will call its :meth:`commands2.Command.end`
         method and un-schedule it.
@@ -338,7 +357,7 @@ class ApproachTag(BaseCommand):  # pylint: disable=too-many-instance-attributes
         if self._finished:
             return True
 
-        now = Timer.getFPGATimestamp()
+        now = Timer.get_timestamp()
 
         # bad ways to finish
         if self._lost_tag:
@@ -355,17 +374,14 @@ class ApproachTag(BaseCommand):  # pylint: disable=too-many-instance-attributes
             if now > self._reached_final_approach_time + self._final_approach_seconds:
                 self._finished = f"approached within {now - self._reached_final_approach_time}s, drove {length}m"
 
-        if not self._finished:
-            return False
-
-        return True
+        return self._finished
 
     def end(self, interrupted: bool):
         """
         The action to take when the command ends. Called when either the command finishes normally, or
         when it interrupted/canceled.
 
-        Do not schedule commands here that share requirements with this command. Use :meth:`.andThen` instead.
+        Do not schedule commands here that share requirements with this command. Use :meth:`.and_then` instead.
 
         :param interrupted: whether the command was interrupted/canceled
         """
@@ -434,7 +450,7 @@ class ApproachTag(BaseCommand):  # pylint: disable=too-many-instance-attributes
 
         # have we reached the final approach point now? (must already be on glide path, otherwise it doesn't count)
         if self._reached_glide_path_time != 0 and self._reached_final_approach_time == 0 and robot_x > 0:
-            SmartDashboard.putString(f"command/{self._name}", "reached final approach")
+            self.record_status("reached final approach")
             self._reached_final_approach_time = now
             self._reached_final_approach_xy = self._drivetrain.pose.translation()
             print(f"final approach starting from {self._reached_final_approach_xy}")
@@ -447,7 +463,7 @@ class ApproachTag(BaseCommand):  # pylint: disable=too-many-instance-attributes
             direction = Translation2d(x=0.0 - robot_x, y=0.0 - robot_y)  # otherwise go towards 0, 0
 
         if not (direction.x != 0 or direction.y != 0):
-            SmartDashboard.putString(f"command/{self._name}", "warning: distance not positive")
+            self.record_status("warning: distance not positive")
             return None
 
         return direction
@@ -461,7 +477,7 @@ class ApproachTag(BaseCommand):  # pylint: disable=too-many-instance-attributes
         distance_to_tag = self._last_seed_distance_to_tag
 
         # trigonometry: how many meters on the left is our tag? (if negative, then it's on the right)
-        angle = Rotation2d.fromDegrees(self._last_seed_object_x)
+        angle = Rotation2d.from_degrees(self._last_seed_object_x)
         y = -distance_to_tag * angle.sin()
 
         distance_to_final_approach = distance_to_tag - self._tag_to_final_approach_point
@@ -491,12 +507,14 @@ class ApproachTag(BaseCommand):  # pylint: disable=too-many-instance-attributes
 
     def has_reached_glide_path(self, degrees_left_to_rotate: float, distance_to_glide_path: float) -> bool:
         reached_now = (
-                distance_to_glide_path is not None and
-                abs(distance_to_glide_path) < self.GLIDE_PATH_WIDTH_INCHES.value * 0.0254 * 0.5 and
-                abs(degrees_left_to_rotate) < 4 * AimToDirectionConstants.ANGLE_TOLERANCE_DEGREES
+            distance_to_glide_path is not None
+            and abs(distance_to_glide_path) < self.GLIDE_PATH_WIDTH_INCHES.value * 0.0254 * 0.5
+            and abs(degrees_left_to_rotate) < 4 * AimToDirectionConstants.ANGLE_TOLERANCE_DEGREES
         )
         if self._reached_glide_path_time and not reached_now:
-            print(f"WARNING: not on glide path anymore (distance={distance_to_glide_path}, degrees={degrees_left_to_rotate}")
+            print(
+                f"WARNING: not on glide path anymore (distance={distance_to_glide_path}, degrees={degrees_left_to_rotate}"
+            )
 
         return reached_now
 
@@ -554,17 +572,16 @@ class ApproachTag(BaseCommand):  # pylint: disable=too-many-instance-attributes
 
 
 class ApproachManually(BaseCommand):  # pylint: disable=too-many-instance-attributes,too-many-arguments,too-many-positional-arguments
-
     def __init__(
-            self,
-            camera,
-            drivetrain,
-            speed: Callable[[], float],
-            specific_heading_degrees=None,
-            reverse=False,
-            settings: dict | None = None,
-            camera_minimum_fps=4.0,
-            dashboard_name="apmn"
+        self,
+        camera,
+        drivetrain,
+        speed: Callable[[], float],
+        specific_heading_degrees=None,
+        reverse=False,
+        settings: dict | None = None,
+        camera_minimum_fps=4.0,
+        dashboard_name="apmn",
     ):
         """
         Align the swerve robot to AprilTag precisely and then optionally slowly push it forward for a split second
@@ -576,23 +593,28 @@ class ApproachManually(BaseCommand):  # pylint: disable=too-many-instance-attrib
         :param camera_minimum_fps: what is the minimal number of **detected** frames per second expected from this vision
         """
         super().__init__()
-        assert hasattr(camera, "x_offset"), "vision must have `x_offset` to give us the object coordinate (in degrees)"
-        assert hasattr(camera, "area"), "vision must have `area` to give us object size (in % of screen)"
-        assert hasattr(camera,
-                       "get_seconds_since_last_heartbeat"), "vision must have a `get_seconds_since_last_heartbeat()`"
-        assert hasattr(drivetrain, "drive"), "drivetrain must have a `drive()` function, because we need a swerve drive"
+        if not hasattr(camera, "x_offset"):
+            raise NotImplementedError("vision must have `x_offset` to give us the object coordinate (in degrees)")
+        if not hasattr(camera, "area"):
+            raise NotImplementedError("vision must have `area` to give us object size (in % of screen)")
+        if not hasattr(camera, "get_seconds_since_last_heartbeat"):
+            raise NotImplementedError("vision must have a `get_seconds_since_last_heartbeat()`")
+        if not hasattr(drivetrain, "drive"):
+            raise NotImplementedError("drivetrain must have a `drive()` function, because we need a swerve drive")
 
         self._drivetrain = drivetrain
         self.camera = camera
-        self.addRequirements(drivetrain)
-        self.addRequirements(camera)
+        self.add_requirements(drivetrain)
+        self.add_requirements(camera)
 
         self.reverse = reverse
         self.speed = speed  # ensure that the speed is between 0.0 and 1.0
         if not callable(speed):
             self.speed = lambda: speed
 
-        assert camera_minimum_fps > 0, f"non-positive cameraMinimumFps={camera_minimum_fps}"
+        if camera_minimum_fps <= 0:
+            raise ValueError(f"non-positive cameraMinimumFps={camera_minimum_fps}")
+
         self.frameTimeoutSeconds = 1.0 / camera_minimum_fps
 
         # setting the target heading in a way that works for all cases
@@ -615,12 +637,12 @@ class ApproachManually(BaseCommand):  # pylint: disable=too-many-instance-attrib
         self.lostTag = ""
         self.finished = ""
 
-        self.initTunables(settings, dashboard_name)
+        self.init_tunables(settings, dashboard_name)
 
-    def isReady(self, minRequiredObjectSize=0.3):
+    def is_ready(self, minRequiredObjectSize=0.3):
         return self.camera.valid() and self.camera.getA() > minRequiredObjectSize
 
-    def initTunables(self, settings, prefix):
+    def init_tunables(self, settings, prefix):
         self.KPMULT_TRANSLATION = Tunable(settings, prefix, "GainTran", 0.6, (0.1, 8.0))  # gain for how quickly to move
         self.KPMULT_ROTATION = Tunable(settings, prefix, "GainRot", 0.8, (0.1, 8.0))  # gail for how quickly to rotate
 
@@ -635,13 +657,13 @@ class ApproachManually(BaseCommand):  # pylint: disable=too-many-instance-attrib
 
         print(f"ApproachTag: translation gain value {self.KPMULT_TRANSLATION.value}")
 
-        self.targetDirection = Rotation2d.fromDegrees(self.targetDegrees())
+        self.targetDirection = Rotation2d.from_degrees(self.targetDegrees())
 
         self.everSawObject = False
         self.lastSeenObjectX = 0.0
         self.lastSeenObjectSize = 0.0
         self.lastSeenDistanceToTag = 999
-        self.lastSeenObjectTime = Timer.getFPGATimestamp()
+        self.lastSeenObjectTime = Timer.get_timestamp()
 
         self.tReachedGlidePath = 0.0  # time when aligned to the tag and desired direction for the first time
         self.tReachedFinalApproach = 0.0  # time when reached the final approach
@@ -649,16 +671,16 @@ class ApproachManually(BaseCommand):  # pylint: disable=too-many-instance-attrib
         self.lostTag = ""
         self.finished = ""
 
-        SmartDashboard.putString(f"command/{self.name}", "running")
+        self.record_status("running")
 
-    def isFinished(self) -> bool:
+    def is_finished(self) -> bool:
         return False  # never
 
     def end(self, interrupted: bool):
         self._drivetrain.stop()
 
     def execute(self):
-        now = Timer.getFPGATimestamp()
+        now = Timer.get_timestamp()
 
         # 0. look at the vision
         self.update_vision(now)
@@ -681,7 +703,7 @@ class ApproachManually(BaseCommand):  # pylint: disable=too-many-instance-attrib
             rotation_speed *= max(0.25, 1.0 - closeToEdge)
 
         # 5. drive!
-        if self.reverse:     # TODO: Make sure parameters are meters_per_second and radians_per_second
+        if self.reverse:  # TODO: Make sure parameters are meters_per_second and radians_per_second
             self._drivetrain.drive(-fwdSpeed, -leftSpeed, rotation_speed, field_relative=False)
         else:
             self._drivetrain.drive(fwdSpeed, leftSpeed, rotation_speed, field_relative=False)
@@ -733,7 +755,7 @@ class ApproachManually(BaseCommand):  # pylint: disable=too-many-instance-attrib
         distance_to_tag = self.lastSeenDistanceToTag
 
         # trigonometry: how many meters on the left is our tag? (if negative, then it's on the right)
-        angle = Rotation2d.fromDegrees(self.lastSeenObjectX)
+        angle = Rotation2d.from_degrees(self.lastSeenObjectX)
         y = -distance_to_tag * angle.sin()
 
         distance_to_final_approach = distance_to_tag
@@ -766,7 +788,7 @@ class ApproachManually(BaseCommand):  # pylint: disable=too-many-instance-attrib
 
     def update_vision(self, now):
         if self.camera.valid():
-            x = self.camera.getX()
+            x = self.camera.get_x()
             a = self.camera.getA()
 
             if x != 0 and 0 < a < 3:

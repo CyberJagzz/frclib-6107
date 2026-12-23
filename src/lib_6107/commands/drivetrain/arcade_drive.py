@@ -16,12 +16,16 @@
 # ------------------------------------------------------------------------ #
 # Adapted from Gene Panov's (Team 714) CommandRevSwerve project (and FRC Python videos)
 
-from typing import Callable, Optional
+from collections.abc import Callable
+from typing import TYPE_CHECKING
 
 from pathplannerlib.auto import NamedCommands
 from wpimath.units import meters_per_second, radians_per_second
 
 from lib_6107.commands.command import BaseCommand
+
+if TYPE_CHECKING:
+    from subsystems.drivetrain.drivesubsystem import DriveSubsystem
 
 # from robot_2026.subsystems.swervedrive.drivesubsystem import DriveSubsystem
 
@@ -35,10 +39,14 @@ class ArcadeDrive(BaseCommand):
     Both the drive speed and rotational speed can be constants or a function can be provided
     to retrieve it from elsewhere.
     """
-    def __init__(self, drivetrain: 'DriveSubsystem',
-                 drive_speed: Optional[meters_per_second | Callable[[], meters_per_second]] = 0.0,
-                 rotation_speed: Optional[radians_per_second | Callable[[], radians_per_second]] = 0.0,
-                 assume_manual_input: Optional[bool] = False):
+
+    def __init__(
+        self,
+        drivetrain: DriveSubsystem,
+        drive_speed: meters_per_second | Callable[[], meters_per_second] | None = 0.0,
+        rotation_speed: radians_per_second | Callable[[], radians_per_second] | None = 0.0,
+        assume_manual_input: bool | None = False,
+    ):
 
         super().__init__(drivetrain)
 
@@ -48,29 +56,29 @@ class ArcadeDrive(BaseCommand):
         self._assume_manual_input = assume_manual_input
 
     @staticmethod
-    def pathplanner_register(drivetrain: 'DriveSubsystem') -> None:
+    def pathplanner_register(drivetrain: DriveSubsystem) -> None:
         """
         This command factory can be used with register this command
         and make it available from within PathPlanner
         """
+
         def command(**kwargs) -> ArcadeDrive:
             return ArcadeDrive(drivetrain, **kwargs)
 
         # Register the function itself
-        NamedCommands.registerCommand(command().name, command())
+        NamedCommands.register_command(command().name, command())
 
     def execute(self) -> None:
         """
         The main body of a command. Called repeatedly while the command is scheduled.
         """
-        drive_speed = self._drive_speed()        # get the drive speed from the joystick or wherever it comes from
+        drive_speed = self._drive_speed()  # get the drive speed from the joystick or wherever it comes from
         rotation_speed = self._rotation_speed()  # get the turn speed from the joystick or wherever it comes from
-        self._drivetrain.arcade_drive(drive_speed,
-                                      rotation_speed,
-                                      assume_manual_input=self._assume_manual_input,
-                                      field_relative=True)
+        self._drivetrain.arcade_drive(
+            drive_speed, rotation_speed, assume_manual_input=self._assume_manual_input, field_relative=True
+        )
 
-    def isFinished(self) -> bool:
+    def is_finished(self) -> bool:
         """
         Whether the command has finished. Once a command finishes, the scheduler will call its :meth:`commands2.Command.end`
         method and un-schedule it.
@@ -84,7 +92,7 @@ class ArcadeDrive(BaseCommand):
         The action to take when the command ends. Called when either the command finishes normally, or
         when it interrupted/canceled.
 
-        Do not schedule commands here that share requirements with this command. Use :meth:`.andThen` instead.
+        Do not schedule commands here that share requirements with this command. Use :meth:`.and_then` instead.
 
         :param interrupted: whether the command was interrupted/canceled
         """

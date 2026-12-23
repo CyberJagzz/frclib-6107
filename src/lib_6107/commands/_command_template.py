@@ -22,31 +22,41 @@
 #  filename and change the class name and implementation to suite what you
 #  may need in your project.
 #
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 from commands2 import Command
 from pathplannerlib.auto import NamedCommands
 
 from lib_6107.commands.command import BaseCommand
 
+if TYPE_CHECKING:
+    from lib_6107.robotcontainer import RobotContainer
+
+
 class CommandTemplate(BaseCommand):  # change the name for your command
     """
     TODO: Describe this class here
     """
-    def __init__(self, container: 'RobotContainer',  **_kwargs):
+
+    def __init__(self, container: RobotContainer, **_kwargs):
         super().__init__(container)
 
         raise NotImplementedError("Remember to remove this line as well")
 
     @staticmethod
-    def pathplanner_register(container: 'RobotContainer') -> None:
+    def pathplanner_register(container: RobotContainer) -> None:
         """
         This command factory can be used with register this command
         and make it available from within PathPlanner
         """
+
         def command(**kwargs) -> Command:
-            return CommandTemplate(container, **kwargs)      # TODO: Rename this too
+            return CommandTemplate(container, **kwargs)  # TODO: Rename this too
 
         # Register the function itself
-        NamedCommands.registerCommand(BaseCommand.get_class_name(), command())
+        NamedCommands.register_command(BaseCommand.get_class_name(), command())
 
     def initialize(self) -> None:
         """
@@ -62,7 +72,7 @@ class CommandTemplate(BaseCommand):  # change the name for your command
         """
         pass  # pylint: disable=unnecessary-pass
 
-    def isFinished(self) -> bool:
+    def is_finished(self) -> bool:
         """
         Whether the command has finished. Once a command finishes, the scheduler will call its :meth:`commands2.Command.end`
         method and un-schedule it.
@@ -76,7 +86,7 @@ class CommandTemplate(BaseCommand):  # change the name for your command
         The action to take when the command ends. Called when either the command finishes normally, or
         when it interrupted/canceled.
 
-        Do not schedule commands here that share requirements with this command. Use :meth:`.andThen` instead.
+        Do not schedule commands here that share requirements with this command. Use :meth:`.and_then` instead.
 
         :param interrupted: whether the command was interrupted/canceled
         """

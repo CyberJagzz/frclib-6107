@@ -22,26 +22,25 @@
 #  a new filename and change the class name and implementation to suite what you
 #  may need in your project.
 #
-from typing import Optional
 
-import commands2
+from commands2 import PrintCommand, SequentialCommandGroup
 
 
-class CommandGroupTemplate(commands2.SequentialCommandGroup):
+class CommandGroupTemplate(SequentialCommandGroup):
     """
     TODO: Describe this class here
     """
 
-    def __init__(self, container, indent: Optional[int] = 0) -> None:
+    def __init__(self, container, indent: int | None = 0) -> None:
         super().__init__()
 
         self._name = self.__class__.__name__
-        self.setName(self._name)
+        self.set_name(self._name)
         self.container = container
-        self.addCommands(commands2.PrintCommand(f"{'    ' * indent}** Started {self._name} **"))
+        self.add_commands(PrintCommand(f"{'    ' * indent}** Started {self._name} **"))
 
-        # self.addCommands(... your stuff here, call other commands with indent=indent+1 ...)
+        # self.add_commands(... your stuff here, call other commands with indent=indent+1 ...)
 
-        self.addCommands(commands2.PrintCommand(f"{'    ' * indent}** Finished {self._name} **"))
+        self.add_commands(PrintCommand(f"{'    ' * indent}** Finished {self._name} **"))
 
-        raise NotImplementedError("Remember to remove this line as well")
+        raise NotImplementedError("Remember to remove this line as well")  # TODO: work here

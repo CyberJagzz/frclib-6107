@@ -22,16 +22,19 @@
 #
 
 import math
-from typing import Callable, Optional
+from collections.abc import Callable
+from typing import TYPE_CHECKING
 
 from pathplannerlib.auto import NamedCommands
-from wpilib import SmartDashboard
-from wpimath.geometry import Pose2d, Rotation2d, Translation2d
+from wpimath import Pose2d, Rotation2d, Translation2d
 from wpimath.units import degrees, meters
 
 from lib_6107.commands.command import BaseCommand
 from lib_6107.commands.drivetrain.aimtodirection import AimToDirectionConstants
 from lib_6107.commands.drivetrain.gotopoint import GoToPointConstants
+
+if TYPE_CHECKING:
+    from subsystems.drivetrain.drivesubsystem import DriveSubsystem
 
 
 class SwerveToPoint(BaseCommand):
@@ -42,13 +45,15 @@ class SwerveToPoint(BaseCommand):
     TODO: Support field limits
     """
 
-    def __init__(self,  # pylint: disable=too-many-positional-arguments
-                 drivetrain: 'DriveSubsystem',
-                 x: Optional[meters] = 0.0,
-                 y: Optional[meters] = 0.0,
-                 heading: Optional[Rotation2d | degrees] = 0.0,
-                 speed: Optional[float] = 1.0,
-                 slow_down_at_finish: Optional[bool] = True) -> None:
+    def __init__(
+        self,  # pylint: disable=too-many-positional-arguments
+        drivetrain: DriveSubsystem,
+        x: meters | None = 0.0,
+        y: meters | None = 0.0,
+        heading: Rotation2d | degrees | None = 0.0,
+        speed: float | None = 1.0,
+        slow_down_at_finish: bool | None = True,
+    ) -> None:
         super().__init__(drivetrain)
 
         self._target_pose = None
@@ -59,7 +64,7 @@ class SwerveToPoint(BaseCommand):
             self._target_heading = heading
 
         elif heading is not None:
-            self._target_heading = Rotation2d.fromDegrees(heading)
+            self._target_heading = Rotation2d.from_degrees(heading)
         else:
             self._target_heading = None
 
@@ -71,16 +76,17 @@ class SwerveToPoint(BaseCommand):
         self._overshot = False
 
     @staticmethod
-    def pathplanner_register(drivetrain: 'DriveSubsystem') -> None:
+    def pathplanner_register(drivetrain: DriveSubsystem) -> None:
         """
         This command factory can be used with register this command
         and make it available from within PathPlanner
         """
+
         def command(**kwargs) -> SwerveToPoint:
             return SwerveToPoint(drivetrain, **kwargs)
 
         # Register the function itself
-        NamedCommands.registerCommand(command().name, command())
+        NamedCommands.register_command(command().name, command())
 
     def initialize(self) -> None:
         """
@@ -134,11 +140,11 @@ class SwerveToPoint(BaseCommand):
 
         # TODO: Make sure parameters are meters_per_second and radians_per_second
         # now rotate xSpeed and ySpeed into robot coordinates
-        speed = Translation2d(x=x_speed, y=y_speed).rotateBy(-self._drivetrain.heading)
+        speed = Translation2d(x=x_speed, y=y_speed).rotate_by(-self._drivetrain.heading)
 
         self._drivetrain.drive(speed.x, speed.y, turning_speed, field_relative=False)
 
-    def isFinished(self) -> bool:
+    def is_finished(self) -> bool:
         """
         Whether the command has finished. Once a command finishes, the scheduler will call its :meth:`commands2.Command.end`
         method and un-schedule it.
@@ -151,13 +157,16 @@ class SwerveToPoint(BaseCommand):
         # did we overshoot?
         distance_from_initial_position = self._initial_position.distance(current_position)
 
-        if not self._stop and distance_from_initial_position > self._initial_distance - GoToPointConstants.APPROACH_RADIUS:
-            SmartDashboard.putString(f"command/{self._name}", "acceptable")
+        if (
+            not self._stop
+            and distance_from_initial_position > self._initial_distance - GoToPointConstants.APPROACH_RADIUS
+        ):
+            self.record_status("acceptable")
             return True  # close enough
 
         if distance_from_initial_position > self._initial_distance:
             if not self._overshot:
-                SmartDashboard.putString(f"command/{self._name}", "overshooting")
+                self.record_status("overshooting")
 
             self._overshot = True
 
@@ -165,7 +174,7 @@ class SwerveToPoint(BaseCommand):
             distance_from_target_direction_degrees = self.get_degrees_left_to_turn()
 
             if abs(distance_from_target_direction_degrees) < 3 * AimToDirectionConstants.ANGLE_TOLERANCE_DEGREES:
-                SmartDashboard.putString(f"command/{self._name}", "completed")
+                self.record_status("completed")
                 return True  # case 2: overshot in distance and target direction is correct
 
         return False
@@ -175,7 +184,7 @@ class SwerveToPoint(BaseCommand):
         The action to take when the command ends. Called when either the command finishes normally, or
         when it interrupted/canceled.
 
-        Do not schedule commands here that share requirements with this command. Use :meth:`.andThen` instead.
+        Do not schedule commands here that share requirements with this command. Use :meth:`.and_then` instead.
 
         :param interrupted: whether the command was interrupted/canceled
         """
@@ -201,13 +210,15 @@ class SwerveToPoint(BaseCommand):
 
 
 class SwerveMove(BaseCommand):
-    def __init__(self,  # pylint: disable=too-many-positional-arguments
-                 drivetrain: 'DriveSubsystem',
-                 meters_to_the_left: Optional[meters] = 0.0,
-                 meters_backwards: Optional[meters] = 0.0,
-                 speed: Optional[float] = 1.0,
-                 heading: Optional[Rotation2d, Callable[[], Rotation2d]] = None,
-                 slow_down_at_finish: Optional[bool] = True) -> None:
+    def __init__(
+        self,  # pylint: disable=too-many-positional-arguments
+        drivetrain: DriveSubsystem,
+        meters_to_the_left: meters | None = 0.0,
+        meters_backwards: meters | None = 0.0,
+        speed: float | None = 1.0,
+        heading: Rotation2d | Callable[[], Rotation2d] | None = None,
+        slow_down_at_finish: bool | None = True,
+    ) -> None:
 
         super().__init__(drivetrain)
 
@@ -223,16 +234,17 @@ class SwerveMove(BaseCommand):
         self._subcommand = None
 
     @staticmethod
-    def pathplanner_register(drivetrain: 'DriveSubsystem') -> None:
+    def pathplanner_register(drivetrain: DriveSubsystem) -> None:
         """
         This command factory can be used with register this command
         and make it available from within PathPlanner
         """
+
         def command(**kwargs) -> SwerveMove:
             return SwerveMove(drivetrain, **kwargs)
 
         # Register the function itself
-        NamedCommands.registerCommand(command().name, command())
+        NamedCommands.register_command(command().name, command())
 
     def initialize(self):
         """
@@ -243,24 +255,28 @@ class SwerveMove(BaseCommand):
         position = self._drivetrain.pose
         heading = self._desired_heading() if self._desired_heading is not None else position.rotation()
 
-        target = position.translation() + Translation2d(x=-self._meters_backward,
-                                                        y=self._meters_to_the_left).rotateBy(heading)
+        target = position.translation() + Translation2d(x=-self._meters_backward, y=self._meters_to_the_left).rotate_by(
+            heading
+        )
 
-        self._subcommand = SwerveToPoint(x=target.x, y=target.y,
-                                         heading=heading.degrees(),
-                                         drivetrain=self._drivetrain,
-                                         speed=self._speed,
-                                         slow_down_at_finish=self._slow_down_at_finish)
+        self._subcommand = SwerveToPoint(
+            x=target.x,
+            y=target.y,
+            heading=heading.degrees(),
+            drivetrain=self._drivetrain,
+            speed=self._speed,
+            slow_down_at_finish=self._slow_down_at_finish,
+        )
         self._subcommand.initialize()
 
-    def isFinished(self) -> bool:
+    def is_finished(self) -> bool:
         """
         Whether the command has finished. Once a command finishes, the scheduler will call its :meth:`commands2.Command.end`
         method and un-schedule it.
 
         :returns: whether the command has finished.
         """
-        return self._subcommand.isFinished()
+        return self._subcommand.is_finished()
 
     def execute(self):
         """
@@ -273,7 +289,7 @@ class SwerveMove(BaseCommand):
         The action to take when the command ends. Called when either the command finishes normally, or
         when it interrupted/canceled.
 
-        Do not schedule commands here that share requirements with this command. Use :meth:`.andThen` instead.
+        Do not schedule commands here that share requirements with this command. Use :meth:`.and_then` instead.
 
         :param interrupted: whether the command was interrupted/canceled
         """

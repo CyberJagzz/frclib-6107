@@ -15,38 +15,60 @@
 #    Jemison High School - Huntsville Alabama                              #
 # ------------------------------------------------------------------------ #
 
+from __future__ import annotations
+
 import logging
-from typing import Optional
+from typing import TYPE_CHECKING
 
 from commands2 import Command, Subsystem
-from wpilib import RobotBase, SmartDashboard
+from pykit.logger import Logger
+from wpilib import RobotBase
+
+if TYPE_CHECKING:
+    from subsystems.drivetrain.drivesubsystem import DriveSubsystem
+
+    from lib_6107.robotcontainer import RobotContainer
 
 logger = logging.getLogger(__name__)
+
 
 class BaseCommand(Command):
     """
     Base Command class for Team 6107 robotics
     """
+
     def __init__(self, target):
         super().__init__()
         self._name = self.get_class_name()  # TODO: Work on how to best set the name in all existing derived classes
-        self.setName(self._name)
-
-        # from robotcontainer import RobotContainer
-        # from robot_2026.subsystems.swervedrive.drivesubsystem import DriveSubsystem
+        self.set_name(self._name)
 
         # if not isinstance(target, ('RobotContainer', 'DriveSubsystem')):
         #     raise ValueError(f"target must be a subclass of RobotContainer or DriveSubsystem")
 
-        self._target: 'DriveSubsystem' | 'RobotContainer' = target
-        self._drivetrain: Optional['DriveSubsystem'] = None
-        self._container: Optional['RobotContainer'] = None
+        self._target: DriveSubsystem | RobotContainer = target
+        self._drivetrain: DriveSubsystem | None = None
+        self._container: RobotContainer | None = None
 
         if isinstance(self._target, Subsystem):
-            self.addRequirements(target)  # commandsv2 version of requirements'
+            self.add_requirements(target)  # commandsV2 version of requirements'
+
+        self._resolve_target()
 
         self._start_time: float = 0
-        self._log_level = logging.INFO if RobotBase.isSimulation() else logging.DEBUG
+        self._log_level = logging.INFO if RobotBase.is_simulation() else logging.DEBUG
+
+    def _resolve_target(self) -> None:
+        """
+        Determine the container and drivetrain from the target. A RobotContainer target exposes
+        ``robot_drive``; a drivetrain target exposes ``container``.
+        """
+        if hasattr(self._target, "robot_drive"):
+            self._container = self._target
+            self._drivetrain = self._target.robot_drive
+
+        elif hasattr(self._target, "container"):
+            self._drivetrain = self._target
+            self._container = self._target.container
 
     @property
     def name(self) -> str:
@@ -60,37 +82,36 @@ class BaseCommand(Command):
         """
         Called just before this Command runs the first time
         """
-        # from robotcontainer import RobotContainer
-        # from robot_2026.subsystems.swervedrive.drivesubsystem import DriveSubsystem
-        # TODO: Need this soon!!!
-        # if isinstance(self._target, RobotContainer):
-        #     self._container: RobotContainer = self._target
-        #     self._drivetrain: DriveSubsystem = self._target.robot_drive
-        #
-        # elif isinstance(self._target, DriveSubsystem):
-        #     self._drivetrain: DriveSubsystem = self._target
-        #     self._container: RobotContainer = self._target.container
+        self._resolve_target()
 
         self._start_time = round(self._container.get_elapsed_time(), 2)
         logging.info("%s: Started at %s", self._name, self._start_time)
 
-        SmartDashboard.putString(f"command/{self._name}", "running")
-        SmartDashboard.putString("alert",
-                                 f"** Started {self._name} at {self._start_time - self._container.get_elapsed_time():2.2f} s **")
+        Logger.record_output(f"Commands/{self._name}/State", "running")
+
+    def record_status(self, status: str) -> None:
+        """
+        Record a human-readable progress status for this command
+
+        Args:
+            status: Short description of what the command is currently doing.
+        """
+        Logger.record_output(f"Commands/{self._name}/Status", status)
 
     def end(self, interrupted: bool) -> None:
         """
         The action to take when the command ends. Called when either the command finishes normally, or
         when it interrupted/canceled.
 
-        Do not schedule commands here that share requirements with this command. Use :meth:`.andThen` instead.
+        Do not schedule commands here that share requirements with this command. Use :meth:`.and_then` instead.
 
         :param interrupted: whether the command was interrupted/canceled
         """
         end_time = self._container.get_elapsed_time()
-        message = f"{self._name}: {'Interrupted' if interrupted else 'Ended'} at {end_time:.1f} s" \
-                  f" after {end_time - self._start_time:.1f} s"
+        message = (
+            f"{self._name}: {'Interrupted' if interrupted else 'Ended'} at {end_time:.1f} s"
+            f" after {end_time - self._start_time:.1f} s"
+        )
         logging.info(message)  # pylint: disable=logging-fstring-interpolation
 
-        SmartDashboard.putString("alert", f"** {message} **")
-        SmartDashboard.putString(f"command/{self._name}", f"{'interrupted' if interrupted else 'ended'}")
+        Logger.record_output(f"Commands/{self._name}/State", "interrupted" if interrupted else "ended")

@@ -14,122 +14,215 @@
 #                                                                          #
 #    Jemison High School - Huntsville Alabama                              #
 # ------------------------------------------------------------------------ #
-#
-# See the documentation for more details on how this works
-#
-# Documentation can be found at https://robotpy.readthedocs.io/projects/pyfrc/en/latest/physics.html
-#
-# The idea here is you provide a simulation object that overrides specific
-# pieces of WPILib, and modifies motors/sensors accordingly depending on the
-# state of the simulation. An example of this would be measuring a motor
-# moving for a set period of time, and then changing a limit switch to turn
-# on after that period of time. This can help you do more complex simulations
-# of your robot code without too much extra effort.
-#
-# Examples can be found at https://github.com/robotpy/examples
+"""Robot physics simulation engine.
+
+This module implements the physics simulation for the frclib-6107 library. pyfrc is deprecated in
+2027; simulation is now part of WPILib and the engine is driven by ``Robot.simulation_periodic``.
+It provides a framework for simulating robot mechanisms and subsystems during desktop
+testing without hardware.
+
+The physics engine integrates with all subsystems in the robot container that implement
+the optional sim_init() and update_sim() hooks. Each subsystem can provide its own
+simulation physics, which are aggregated to calculate overall battery draw and update
+the WPILib simulation state.
+
+Key Features:
+    - Automatic subsystem simulation initialization via sim_init() hook
+    - Centralized battery voltage simulation using BatterySim
+    - Performance profiling via LogTracer for simulation update cycles
+    - Alliance color and starting position management
+    - Field visualization synchronization
+
+Usage:
+    This class is instantiated by ``Robot.simulation_start`` when running in simulation mode and
+    updated from ``Robot.simulation_periodic``.
+    Team implementations typically override specific subsystem sim_init() and update_sim()
+    methods to model mechanism physics (motor dynamics, pneumatics, etc.).
+
+References:
+    - WPILib simulation documentation: https://docs.wpilib.org/en/latest/
+"""
 
 import logging
-from typing import List
+from typing import TYPE_CHECKING
 
-from pyfrc.physics.core import PhysicsInterface
-from wpilib.simulation import BatterySim, RoboRioSim
+from pykit.logger import Logger
+from pykit.logtracer import LogTracer
+from wpilib.simulation import BatterySim, SystemcoreSim
 from wpimath.units import amperes
 
-from lib_6107.robot import Robot
-
-from lib_6107.pykit.logtracer import LogTracer
+if TYPE_CHECKING:
+    from lib_6107.robot import Robot
 
 logger = logging.getLogger(__name__)
 
 
 class PhysicsEngine:
-    """
-    Simulates a 2-wheel XRP robot using Arcade Drive joystick control.
+    """Physics simulation engine for the frclib robot.
 
-    Any objects created or manipulated in this file are for simulation purposes only.
-    """
-    def __init__(self, physics_controller: PhysicsInterface, robot: "Robot"):
-        """
-        Initialize the simulator.  This method is called after the container and all
-        subsystems have been initialized.
+    Manages the overall simulation lifecycle and coordinates physics updates across all
+    subsystems. Acts as the central hub for robot-wide simulation, including battery
+    voltage simulation, field visualization, and alliance management.
 
-        :param physics_controller: `pyfrc.physics.core.Physics` object
-                                   to communicate simulation effects to
-        :param robot: your robot object
+    This engine is instantiated after the RobotContainer and all subsystems are
+    initialized. It recursively calls sim_init() on every subsystem that implements it,
+    allowing each subsystem to configure its own physics simulation.
+
+    During each simulation update (called from Robot.simulation_periodic), the engine:
+    1. Collects current draw from each subsystem's update_sim() method
+    2. Calculates total battery voltage draw using WPILib's BatterySim
+    3. Updates the simulated RoboRIO voltage
+    4. Profiles performance using LogTracer
+
+    Attributes:
+        _robot (Robot): Reference to the main Robot object for accessing the container
+            and its subsystems.
+        field: The field visualization object from the robot. Used for
+            updating robot pose for visualization in simulation tools.
+
+    Note:
+        Teams typically do not modify this class directly. Instead, implement
+        sim_init() and update_sim() methods in subsystems to define custom physics.
+    """
+
+    def __init__(self, robot: Robot):
+        """Initialize the physics simulation engine.
+
+        Called once at the start of simulation after all subsystems have been
+        initialized. This method:
+        1. Stores references to the physics controller and robot
+        2. Calls sim_init() on all subsystems that implement it
+        3. Sets up the field visualization
+        4. Registers for alliance color changes
+        5. Sets the initial robot pose based on alliance and location
+
+        Args:
+            robot (Robot): The main Robot instance containing RobotContainer
+                and all subsystems.
+
+        Raises:
+            Exception: Any exception raised by subsystem sim_init() is propagated
+                after logging.
+
+        Note:
+            The field reference is used for all subsequent pose updates. Alliance
+            changes trigger automatic field reorientation and pose updates.
         """
         logger.info("PhysicsEngine.__init__: entry")
 
-        self._physics_controller = physics_controller
         self._robot: Robot = robot
 
-        # Initialize our simulated subsystems
+        # Initialize simulated subsystems by calling their optional sim_init() hook
         for subsystem in robot.container.subsystems:
-            if hasattr(subsystem, "sim_init") and callable(getattr(subsystem, "sim_init")):
-                subsystem.sim_init(physics_controller)
+            if hasattr(subsystem, "sim_init") and callable(subsystem.sim_init):
+                subsystem.sim_init(self)
 
-        # Set up field, it is declared in the physics controller simulation file
-        # and initialized in the _simulationInit() method and it initializes teh
-        # SmartDashboard.
-        self.field = physics_controller.field
+        # Set up field visualization from the robot
+        # and provides real-time visualization of the robot's pose
+        self.field2d = robot.field2d
 
-        # Register for any changes in alliance before the match starts
-        # TODO: If vision odometry is supported in simulation, this may need to be
-        #       changed to the robot's field view and not the 'overhead' view of the
-        #       playing field.
+        # Register for alliance color changes before match starts
         robot.container.register_alliance_change_callback(self._alliance_change)
-        self._alliance_change(self._robot.container.is_red_alliance,
-                              self._robot.container.alliance_location)
+        self._alliance_change(self._robot.container.is_red_alliance, self._robot.container.alliance_location)
 
         logger.info("PhysicsEngine.__init__: exit")
 
-    def update_sim(self, now: float, tm_diff: float) -> None:
+    def update_sim(self, now: float | int, tm_diff: float | int) -> amperes | None:
+        """Update robot physics simulation for the current time step.
+
+        Called every simulation period from Robot.simulation_periodic.
+        This is the main physics update loop and is responsible for:
+        1. Calling update_sim() on all subsystems that implement it
+        2. Collecting current draw estimates from each subsystem
+        3. Simulating battery voltage depletion using BatterySim
+        4. Profiling update performance with LogTracer
+
+        Subsystem update_sim() methods are called after CommandScheduler's own
+        simulation_periodic (default 20 mS), so they can use values logged by
+        subsystem commands in the same cycle.
+
+        This method includes error handling: if any subsystem's update_sim() raises
+        an exception, it is logged and re-raised to prevent silent failures.
+
+        Args:
+            now (float): Current simulation time in seconds since the start of the
+                simulation.
+            tm_diff (float): Time delta since the last update_sim() call, in seconds.
+                Typical value: 0.010 (10 mS) or 0.020 (20 mS).
+
+        Returns:
+            amperes: Motor current draw in amperes for battery simulation,
+                or None if not applicable. PhysicsEngine sums these for BatterySim.
+
+        Raises:
+            Exception: Any exception raised by a subsystem's update_sim() is caught,
+                logged with subsystem name, and re-raised.
+
+        Note:
+            Performance profiling is done for each subsystem's update_sim() call
+            and logged to LogTracer under the key "{subsystem_name}-UpdateSim".
+            Total update time is recorded as "UpdateSimTotal".
         """
-        Called when the simulation parameters for the program need to be updated.
-        This function is called from the '_simulationPeriodic' function of the
-        robotpy core routine and is called at a period >= 10 mS. Note that the
-        CommandScheduler also has an 'simulationPeriodic' function that it calls
-        into all Command2 based subsystems at its update period which has a
-        default rate of 20 mS.
+        LogTracer.reset_outer("UpdateSim")
 
-        This is called 'after' the CommandScheduler's 'simulationPeriodic', so if
-        that function uses pykit's logging method, you should use those values in
-        your simulation.
+        try:
+            current_used: list[amperes] = []
+            for subsystem in self._robot.container.subsystems:
+                try:
+                    # Call update_sim() on subsystems that have implemented it
+                    if hasattr(subsystem, "update_sim") and callable(subsystem.update_sim):
+                        # Subsystems return current draw in amperes or None if not applicable
+                        amps = subsystem.update_sim(now, tm_diff)
+                        if amps is not None and amps > 0.0:
+                            current_used.append(amps)
 
-        This routine will scan all subsystems and if it contains an 'update_sim'
-        function, it will be called.
+                        # Profile each subsystem's update performance
+                        LogTracer.record(f"{subsystem.get_name()}-UpdateSim")
 
-        :param now:     The current time as a float
-        :param tm_diff: The amount of time that has passed since the last
-                        time that this function was called
-        """
-        LogTracer.resetOuter("UpdateSim")
+                except Exception as e:
+                    # Log subsystem exceptions with full context before re-raising
+                    logger.exception(f"{subsystem.get_name()}: Threw an exception during update_sim: {e}")
+                    raise
 
-        current_used: List[amperes] = []
-        for subsystem in self._robot.container.subsystems:
-            try:
-                if hasattr(subsystem, "update_sim") and callable(getattr(subsystem, "update_sim")):
-                    amps: amperes | None = subsystem.update_sim(now, tm_diff)
-                    if amps is not None:
-                        current_used.append(amps)
+            # Calculate and update battery voltage based on total current draw
+            if current_used and sum(current_used) > 0.0:
+                # BatterySim.calculate() uses 12V battery model with internal resistance
+                # Returns the voltage under load based on the list of currents drawn
+                battery_voltage = BatterySim.calculate(current_used)
+                SystemcoreSim.set_vin_voltage(battery_voltage)
+                Logger.record_output("Simulation/BatteryVoltage", battery_voltage)
 
-                    LogTracer.record(f"{subsystem.getName()}-UpdateSim")
-
-            except Exception as e:
-                logger.exception("Subsystem %s threw an exception during update_sim: %s",
-                                 subsystem.getName(), str(e))
-                raise
-
-        if current_used:
-            RoboRioSim.setVInVoltage(BatterySim.calculate(current_used))
-            # TODO: Do we want a SmartDashboard item for the simulated battery or RoboRio
-
-        LogTracer.recordTotal()
+        finally:
+            # Record total time spent in this update cycle for performance analysis
+            LogTracer.record_total()
 
     def _alliance_change(self, is_red: bool, location: int) -> None:
-        """
-        Called whenever the alliance changes colors before the match / competition begins
+        """Handle alliance color or starting location changes.
+
+        Called when the robot's alliance is selected (typically before the match
+        starts). Updates the field visualization to show the correct starting pose
+        and field orientation based on the selected alliance and starting location.
+
+        The starting pose is retrieved from the SimulationConstants using the
+        alliance color and location index.
+
+        Args:
+            is_red (bool): True if the robot is on the red alliance, False for blue.
+            location (int): Starting location index (typically 0, 1, or 2 representing
+                left, center, right starting positions).
+
+        Note:
+            This method is called automatically during initialization to set up the
+            initial pose. It can also be called during simulation if the user
+            changes the alliance selection in the simulator UI.
         """
         const = self._robot.simulation_constants
 
+        # Retrieve the appropriate starting pose based on alliance and location
         initial_pose = const.RED_TEST_POSE[location] if is_red else const.BLUE_TEST_POSE[location]
-        self._physics_controller.field.setRobotPose(initial_pose)
+
+        # Update the field visualization with the new robot pose
+        self.field2d.set_robot_pose(initial_pose)
+
+        # TODO: For Field widget in the Elastic dashboard, can we also update the field
+        #       orientation to match the alliance color?

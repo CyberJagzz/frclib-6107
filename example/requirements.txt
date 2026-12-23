@@ -1,0 +1,26 @@
+# ------------------------------------------------------------------------ #
+#      o-o      o                o                                         #
+#     /         |                |                                         #
+#    O     o  o O-o  o-o o-o     |  oo o--o o-o o-o                        #
+#     \    |  | |  | |-' |   \   o | | |  |  /   /                         #
+#      o-o o--O o-o  o-o o    o-o  o-o-o--O o-o o-o                        #
+#             |                           |                                #
+#          o--o                        o--o                                #
+#                        o--o      o         o                             #
+#                        |   |     |         |  o                          #
+#                        O-Oo  o-o O-o  o-o -o-    o-o o-o                 #
+#                        |  \  | | |  | | |  |  | |     \                  #
+#                        o   o o-o o-o  o-o  o  |  o-o o-o                 #
+#                                                                          #
+#    Jemison High School - Huntsville Alabama                              #
+# ------------------------------------------------------------------------ #
+wpilib                  == 2026.2.2
+robotpy                 == 2026.2.2  # Main module and CLI for the robotics platform
+robotpy-hal             == 2026.2.2
+robotpy-commands-v2     == 2026.2.2
+robotpy-cli             == 2026.0.1
+phoenix6                == 26.3.0
+robotpy-rev             == 2026.0.4
+robotpy-cscore          == 2026.2.2
+pyntcore                == 2026.2.2
+certifi                 == 2026.5.20

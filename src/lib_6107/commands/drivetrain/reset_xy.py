@@ -14,16 +14,35 @@
 #                                                                          #
 #    Jemison High School - Huntsville Alabama                              #
 # ------------------------------------------------------------------------ #
+# ------------------------------------------------------------------------ #
+#      o-o      o                o                                         #
+#     /         |                |                                         #
+#    O     o  o O-o  o-o o-o     |  oo o--o o-o o-o                        #
+#     \    |  | |  | |-' |   \   o | | |  |  /   /                         #
+#      o-o o--O o-o  o-o o    o-o  o-o-o--O o-o o-o                        #
+#             |                           |                                #
+#          o--o                        o--o                                #
+#                        o--o      o         o                             #
+#                        |   |     |         |  o                          #
+#                        O-Oo  o-o O-o  o-o -o-    o-o o-o                 #
+#                        |  \  | | |  | | |  |  | |     \                  #
+#                        o   o o-o o-o  o-o  o  |  o-o o-o                 #
+#                                                                          #
+#    Jemison High School - Huntsville Alabama                              #
+# ------------------------------------------------------------------------ #
 # Adapted from Gene Panov's (Team 714) CommandRevSwerve project (and FRC Python videos)
+from typing import TYPE_CHECKING
 
-from typing import Optional
-
+from commands.command import BaseCommand
 from pathplannerlib.auto import NamedCommands
-from wpimath.geometry import Pose2d, Rotation2d, Translation2d
+from wpimath import Pose2d, Rotation2d, Translation2d
 from wpimath.units import degrees, meters
 
-from lib_6107.commands.command import BaseCommand
+if TYPE_CHECKING:
+    from subsystems.drivetrain.drivesubsystem import DriveSubsystem
+
 # from robot_2026.subsystems.swervedrive.drivesubsystem import DriveSubsystem
+
 
 class ResetXY(BaseCommand):
     """
@@ -33,10 +52,10 @@ class ResetXY(BaseCommand):
 
     TODO: Support field limits and calculate in robot size
     """
-    def __init__(self, drivetrain: 'DriveSubsystem',
-                 x: Optional[meters] = 0.0,
-                 y: Optional[meters] = 0.0,
-                 heading: Optional[degrees] = 0.0):
+
+    def __init__(
+        self, drivetrain: DriveSubsystem, x: meters | None = 0.0, y: meters | None = 0.0, heading: degrees | None = 0.0
+    ):
         """
         Reset the starting (X, Y) and heading (in degrees) of the robot to where they should be.
 
@@ -47,10 +66,10 @@ class ResetXY(BaseCommand):
         """
         super().__init__(drivetrain)
 
-        self.position = Pose2d(Translation2d(x, y), Rotation2d.fromDegrees(heading))
+        self.position = Pose2d(Translation2d(x, y), Rotation2d.from_degrees(heading))
 
     @staticmethod
-    def pathplanner_register(drivetrain: 'DriveSubsystem') -> None:
+    def pathplanner_register(drivetrain: DriveSubsystem) -> None:
         """
         This command factory can be used with register this command
         and make it available from within PathPlanner
@@ -60,7 +79,7 @@ class ResetXY(BaseCommand):
             return ResetXY(drivetrain, **kwargs)
 
         # Register the function itself
-        NamedCommands.registerCommand(command().name, command())
+        NamedCommands.register_command(command().name, command())
 
     def initialize(self) -> None:
         """
@@ -75,7 +94,7 @@ class ResetXY(BaseCommand):
         nothing to do here, this is an instant command
         """
 
-    def isFinished(self) -> bool:
+    def is_finished(self) -> bool:
         """
         Whether the command has finished. Once a command finishes, the scheduler will call its :meth:`commands2.Command.end`
         method and un-schedule it.

@@ -22,16 +22,20 @@
 #
 
 import math
-from typing import Optional
+from typing import TYPE_CHECKING
 
 # from constants import MAX_SPEED # TODO: Provide a way to init constants...
 from pathplannerlib.auto import NamedCommands
-from wpilib import SmartDashboard
-from wpimath.geometry import Rotation2d, Translation2d
+from pykit.logger import Logger
+from wpimath import Rotation2d, Translation2d
 from wpimath.units import degrees
 
 from lib_6107.commands.command import BaseCommand
 from lib_6107.commands.drivetrain.aimtodirection import AimToDirectionConstants
+
+if TYPE_CHECKING:
+    from subsystems.drivetrain.drivesubsystem import DriveSubsystem
+
 # from robot_2026.subsystems.swervedrive.constants import AutoConstants
 # from robot_2026.subsystems.swervedrive.drivesubsystem import DriveSubsystem
 
@@ -55,19 +59,22 @@ class GoToPoint(BaseCommand):
     TODO: Add pathplanner support (optional) and have pathplanner determine the path to take
     """
 
-    def __init__(self, drivetrain: 'DriveSubsystem',  # pylint: disable=too-many-positional-arguments
-                 x: Optional[int | float] = 0.0,
-                 y: Optional[int | float] = 0.0,
-                 speed: Optional[float] = 1.0,
-                 slow_down_at_finish: Optional[bool] = True,
-                 finish_direction: Optional[Rotation2d] = None) -> None:
+    def __init__(
+        self,
+        drivetrain: DriveSubsystem,  # pylint: disable=too-many-positional-arguments
+        x: int | float | None = 0.0,
+        y: int | float | None = 0.0,
+        speed: float | None = 1.0,
+        slow_down_at_finish: bool | None = True,
+        finish_direction: Rotation2d | None = None,
+    ) -> None:
         """
         Go to a point with (X, Y) coordinates. Whether this is the end of your trajectory or not.
         :param x:
         :param y:
         :param drivetrain:
         :param speed: between -1.0 and +1.0 (you can use negative speed to drive backwards)
-        :param finish_direction: Rotation2d for robot direction at the finish point, example: Rotation2d.fromDegrees(-70)
+        :param finish_direction: Rotation2d for robot direction at the finish point, example: Rotation2d.from_degrees(-70)
         :param slow_down_at_finish:
         """
         super().__init__(drivetrain)
@@ -83,19 +90,20 @@ class GoToPoint(BaseCommand):
         self._finish_direction = finish_direction
 
         if self._speed < 0 and self._finish_direction is not None:
-            self._finish_direction = self._finish_direction.rotateBy(GoToPoint.REVERSE_DIRECTION)
+            self._finish_direction = self._finish_direction.rotate_by(GoToPoint.REVERSE_DIRECTION)
 
     @staticmethod
-    def pathplanner_register(drivetrain: 'DriveSubsystem') -> None:
+    def pathplanner_register(drivetrain: DriveSubsystem) -> None:
         """
         This command factory can be used with register this command
         and make it available from within PathPlanner
         """
+
         def command(**kwargs) -> GoToPoint:
             return GoToPoint(drivetrain, **kwargs)
 
         # Register the function itself
-        NamedCommands.registerCommand(command().name, command())
+        NamedCommands.register_command(command().name, command())
 
     def initialize(self):
         """
@@ -112,7 +120,7 @@ class GoToPoint(BaseCommand):
             self._desired_end_direction = Rotation2d(initial_direction.x, initial_direction.y)
 
         if self._speed < 0:
-            self._desired_end_direction = self._desired_end_direction.rotateBy(GoToPoint.REVERSE_DIRECTION)
+            self._desired_end_direction = self._desired_end_direction.rotate_by(GoToPoint.REVERSE_DIRECTION)
 
         self._initial_distance = self._initial_position.distance(self._target_position)
         self._pointing_in_good_direction = False
@@ -129,7 +137,7 @@ class GoToPoint(BaseCommand):
         target_direction = Rotation2d(target_direction_vector.x, target_direction_vector.y)
 
         if self._speed < 0:
-            target_direction = target_direction.rotateBy(GoToPoint.REVERSE_DIRECTION)
+            target_direction = target_direction.rotate_by(GoToPoint.REVERSE_DIRECTION)
 
         degrees_remaining = _optimize((target_direction - current_direction).degrees())
         rotate_speed = min([abs(self._speed), AimToDirectionConstants.kP * abs(degrees_remaining)])
@@ -144,7 +152,7 @@ class GoToPoint(BaseCommand):
             return
 
         if not self._pointing_in_good_direction:
-            SmartDashboard.putString(f"command/{self._name}", "in good direction")
+            self.record_status("in good direction")
             self._pointing_in_good_direction = True
 
         # 3. otherwise, drive forward but with an oversteer adjustment
@@ -161,16 +169,18 @@ class GoToPoint(BaseCommand):
 
             adjustment = max(min(adjustment, 30), -30)  # avoid oscillations by capping the adjustment at 30 degrees
 
-            target_direction = target_direction.rotateBy(Rotation2d.fromDegrees(adjustment))
+            target_direction = target_direction.rotate_by(Rotation2d.from_degrees(adjustment))
             degrees_remaining = _optimize((target_direction - current_direction).degrees())
-            # SmartDashboard.putNumber("z-heading-target", targetDirection.degrees())
+            Logger.record_output(f"Commands/{self._name}/HeadingTargetDegrees", target_direction.degrees())
 
         # 4. now when we know the desired direction, we can compute the turn speed
         rotate_speed = abs(self._speed)
         proportional_rotate_speed = AimToDirectionConstants.kP * abs(degrees_remaining)
 
         if AimToDirectionConstants.USE_SQRT_CONTROL:
-            proportional_rotate_speed = math.sqrt(0.5 * proportional_rotate_speed)  # will match the non-sqrt value when 50% max speed
+            proportional_rotate_speed = math.sqrt(
+                0.5 * proportional_rotate_speed
+            )  # will match the non-sqrt value when 50% max speed
 
         rotate_speed = min(rotate_speed, proportional_rotate_speed)
 
@@ -197,7 +207,7 @@ class GoToPoint(BaseCommand):
         else:  # otherwise, use positive
             self._drivetrain.arcade_drive(translate_speed, +rotate_speed)
 
-    def isFinished(self) -> bool:
+    def is_finished(self) -> bool:
         """
         Whether the command has finished. Once a command finishes, the scheduler will call its :meth:`commands2.Command.end`
         method and un-schedule it.
@@ -209,8 +219,11 @@ class GoToPoint(BaseCommand):
         current_position = current_pose.translation()
         distance_from_initial_position = self._initial_position.distance(current_position)
 
-        if not self._stop and distance_from_initial_position > self._initial_distance - GoToPointConstants.APPROACH_RADIUS:
-            SmartDashboard.putString(f"command/{self._name}", "close enough")
+        if (
+            not self._stop
+            and distance_from_initial_position > self._initial_distance - GoToPointConstants.APPROACH_RADIUS
+        ):
+            self.record_status("close enough")
             return True  # close enough
 
         distance_remaining = self._target_position.distance(current_position)
@@ -224,11 +237,11 @@ class GoToPoint(BaseCommand):
 
         # 2. did we overshoot?
         if distance_from_initial_position >= self._initial_distance:
-            SmartDashboard.putString(f"command/{self._name}", "overshot")
+            self.record_status("overshot")
             return True  # we overshot or driving too slow
 
         if too_slow_now:
-            SmartDashboard.putString(f"command/{self._name}", "slow enough")
+            self.record_status("slow enough")
             return True
 
         return False
@@ -238,15 +251,14 @@ class GoToPoint(BaseCommand):
         The action to take when the command ends. Called when either the command finishes normally, or
         when it interrupted/canceled.
 
-        Do not schedule commands here that share requirements with this command. Use :meth:`.andThen` instead.
+        Do not schedule commands here that share requirements with this command. Use :meth:`.and_then` instead.
 
         :param interrupted: whether the command was interrupted/canceled
         """
         self._drivetrain.stop()
         super().end(interrupted)
 
-
-    REVERSE_DIRECTION = Rotation2d.fromDegrees(180)
+    REVERSE_DIRECTION = Rotation2d.from_degrees(180)
 
 
 def _optimize(deg) -> degrees:

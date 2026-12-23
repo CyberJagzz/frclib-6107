@@ -15,25 +15,29 @@
 #    Jemison High School - Huntsville Alabama                              #
 # ------------------------------------------------------------------------ #
 
+from __future__ import annotations
+
 import time
+from typing import TYPE_CHECKING
 
 from commands2 import Subsystem
 from ntcore import NetworkTable, NetworkTableInstance
-from wpimath.geometry import Pose2d, Rotation2d, Translation2d
+from wpimath import Pose2d, Rotation2d, Translation2d
 from wpimath.units import meters
 
-
-# from robot_2026.subsystems.swervedrive.drivesubsystem import DriveSubsystem
+if TYPE_CHECKING:
+    from lib_6107.subsystems.drivetrain.drivesubsystem import DriveSubsystem
+    from lib_6107.subsystems.vision.visionsubsystem import VisionSubsystem
 
 
 class LimeLightCtreLocalizer(Subsystem):
-    def __init__(self, camera: 'VisionSubsystem', drive: 'DriveSubsystem'):
+    def __init__(self, camera: VisionSubsystem, drive: DriveSubsystem):
         super().__init__()
 
         self._camera = camera
-        self._drive: 'DriveSubsystem' = drive
-        self._instance: NetworkTableInstance = NetworkTableInstance.getDefault()
-        self._table: NetworkTable = self._instance.getTable(camera.name)
+        self._drive: DriveSubsystem = drive
+        self._instance: NetworkTableInstance = NetworkTableInstance.get_default()
+        self._table: NetworkTable = self._instance.get_table(camera.name)
         self._last_vision_add = time.monotonic()
 
         # Estimator not needed for CTRE drive subsystem. It has its own.
@@ -42,7 +46,7 @@ class LimeLightCtreLocalizer(Subsystem):
         #                                             drive.get_module_positions(),
         #                                             Pose2d())
 
-    def robotPeriodic(self):
+    def robot_periodic(self):
         """
         Update the robot pose based on vision estimates
         """
@@ -53,8 +57,8 @@ class LimeLightCtreLocalizer(Subsystem):
 
         # Get Pose from Limelight (AprilTag)
         # botpose_wpiblue returns: [x, y, z, roll, pitch, yaw, latency]
-        robot_pose = self._table.getNumberArray("botpose_wpiblue", [-1, -1, 0, 0, 0, 0, 0])
-        timestamp: float = self._table.getEntry("ts").getDouble(0)
+        robot_pose = self._table.get_number_array("botpose_wpiblue", [-1, -1, 0, 0, 0, 0, 0])
+        timestamp: float = self._table.get_entry("ts").get_double(0)
         x, y, latency = robot_pose[0], robot_pose[1], robot_pose[6]
 
         # TODO: Move next two to constants once we get this working
@@ -77,10 +81,12 @@ class LimeLightCtreLocalizer(Subsystem):
             now = time.monotonic()
             vision_timeout = (now - self._last_vision_add) >= VISION_ADD_TIMEOUT
 
-            if vision_timeout or (abs(current_pose.x - x) < MINIMUM_VISION_POSE_DELTA and
-                                  abs(current_pose.y - y) < MINIMUM_VISION_POSE_DELTA):
+            if vision_timeout or (
+                abs(current_pose.x - x) < MINIMUM_VISION_POSE_DELTA
+                and abs(current_pose.y - y) < MINIMUM_VISION_POSE_DELTA
+            ):
                 # Add Vision Measurement to Odometry
-                vision_pose = Pose2d(Translation2d(x, y), Rotation2d.fromDegrees(robot_pose[5]))
+                vision_pose = Pose2d(Translation2d(x, y), Rotation2d.from_degrees(robot_pose[5]))
 
                 # Using NT4 timestamp to handle latency
                 timestamp = timestamp / 1e6 - (latency / 1000.0)

@@ -35,7 +35,7 @@ class MyRobot(Robot):
     Our default robot class
 
     Command v2 robots are encouraged to inherit from TimedCommandRobot, which
-    has an implementation of robotPeriodic which runs the scheduler for you
+    has an implementation of robot_periodic which runs the scheduler for you
     """
     def __init__(self):
         # Initialize our base class. Eventually creates a 'LoggedRobot' with CommandScheduler
@@ -46,18 +46,18 @@ class MyRobot(Robot):
         # NOTE: A good bit of AdvantageScope, python logging, and other common subsystems
         #       have been set up at this point.
         #
-        # Now for 2026-Rebuilt specific additions
+        # Now for  specific additions
         self._auto_end_started = False
 
-    # @tracer.start_as_current_span("robotInit")
-    def robotInit(self) -> None:
+    # @tracer.start_as_current_span("robot_init")
+    def robot_init(self) -> None:
         """
         This function is run when the robot is first started up and should be used for any
         initialization code. For 2026, the base class method handles pretty much
         everything we need. The main exception is what our Robot Container is that sets
         up and centralizes all of our subsystems and mechanism
         """
-        super().robotInit(MyRobotContainer.create)
+        super().robot_init(MyRobotContainer.create)
 
     def endCompetition(self) -> None:
         """
@@ -69,9 +69,9 @@ class MyRobot(Robot):
         pass
 
         # That's All Folks...
-        super().endCompetition()
+        super().end_competition()
 
-    def autonomousPeriodic(self) -> None:
+    def autonomous_periodic(self) -> None:
         """
         Periodic code for autonomous mode should go here.
 
@@ -80,7 +80,7 @@ class MyRobot(Robot):
         the base class for other autonomous support
         """
         if not self._auto_end_started:
-            remaining: seconds = DriverStation.getMatchTime()
+            remaining: seconds = Timer.get_match_time()
 
             if 0 < remaining <= self.robot_constants.AUTONOMOUS_END_TRIGGER_TIME:
                 self._auto_end_started = True
@@ -95,4 +95,4 @@ class MyRobot(Robot):
                     # Run it
                     end_command.schedule()
 
-        super().autonomousPeriodic()
+        super().autonomous_periodic()

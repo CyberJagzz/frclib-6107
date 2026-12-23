@@ -21,17 +21,21 @@
 # the WPILib BSD license file in the root directory of this project.
 #
 import math
-from typing import Callable, Optional
+from collections.abc import Callable
+from typing import TYPE_CHECKING
 
 from pathplannerlib.auto import NamedCommands
-from wpilib import SmartDashboard
-from wpimath.geometry import Rotation2d
+from wpimath import Rotation2d
 
 from lib_6107.commands.command import BaseCommand
+
+if TYPE_CHECKING:
+    from lib_6107.subsystems.drivetrain.drivesubsystem import DriveSubsystem
 
 # from robot_2026.subsystems.swervedrive.constants import AutoConstants
 # from robot_2026.subsystems.swervedrive.drivesubsystem import DriveSubsystem
 # TODO: Figure out a good base DriveSubSystem class heirarchy
+
 
 class AimToDirectionConstants:  # pylint: disable=too-few-public-methods
     kP = 0.001  # 0.002 is the default, but you must calibrate this to your robot
@@ -48,10 +52,14 @@ class AimToDirection(BaseCommand):
     to move forward. Both turn rate [-1.0..1.0] and forward rate [0.0..1.0] can
     be specified.
     """
-    def __init__(self, drivetrain: 'DriveSubsystem',
-                 heading: Optional[Rotation2d | Callable[[], Rotation2d]] = None,
-                 turn_speed: Optional[float] = 1.0,
-                 fwd_speed: Optional[float] = 0.0):
+
+    def __init__(
+        self,
+        drivetrain: DriveSubsystem,
+        heading: Rotation2d | Callable[[], Rotation2d] | None = None,
+        turn_speed: float | None = 1.0,
+        fwd_speed: float | None = 0.0,
+    ):
         super().__init__(drivetrain)
 
         self._turn_speed = min((1.0, abs(turn_speed)))
@@ -68,16 +76,17 @@ class AimToDirection(BaseCommand):
             self._target_degrees = lambda: heading
 
     @staticmethod
-    def pathplanner_register(drivetrain: 'DriveSubsystem') -> None:
+    def pathplanner_register(drivetrain: DriveSubsystem) -> None:
         """
         This command factory can be used with register this command
         and make it available from within PathPlanner
         """
+
         def command(**kwargs) -> AimToDirection:
             return AimToDirection(drivetrain, **kwargs)
 
         # Register the function itself
-        NamedCommands.registerCommand(command().name, command())
+        NamedCommands.register_command(command().name, command())
 
     def initialize(self) -> None:
         """
@@ -85,7 +94,7 @@ class AimToDirection(BaseCommand):
         """
         super().initialize()
 
-        self._target_direction = Rotation2d.fromDegrees(self._target_degrees())
+        self._target_direction = Rotation2d.from_degrees(self._target_degrees())
 
     def execute(self) -> None:
         """
@@ -121,7 +130,7 @@ class AimToDirection(BaseCommand):
         else:
             self._drivetrain.arcade_drive(self._fwd_speed, -turn_speed)  # otherwise, turn left
 
-    def isFinished(self) -> bool:
+    def is_finished(self) -> bool:
         """
         Whether the command has finished. Once a command finishes, the scheduler will call its :meth:`commands2.Command.end`
         method and un-schedule it.
@@ -138,10 +147,11 @@ class AimToDirection(BaseCommand):
         # if we are pretty close to the direction we wanted, consider the command finished
         if abs(degrees_remaining) < AimToDirectionConstants.ANGLE_TOLERANCE_DEGREES:
             turn_velocity = self._drivetrain.gyro.turn_rate_degrees_per_second
-            SmartDashboard.putString(f"{self._name}", "good angle")
+
+            self.record_status("good angle")
 
             if abs(turn_velocity) < AimToDirectionConstants.ANGLE_VELOCITY_TOLERANCE_DEGREES_PER_SEC:
-                SmartDashboard.putString(f"{self._name}", "completed")
+                self.record_status("completed")
                 return True
 
         return False
@@ -151,7 +161,7 @@ class AimToDirection(BaseCommand):
         The action to take when the command ends. Called when either the command finishes normally, or
         when it interrupted/canceled.
 
-        Do not schedule commands here that share requirements with this command. Use :meth:`.andThen` instead.
+        Do not schedule commands here that share requirements with this command. Use :meth:`.and_then` instead.
 
         :param interrupted: whether the command was interrupted/canceled
         """

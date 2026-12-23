@@ -45,7 +45,9 @@ PYLINT_OUT		 = $(WORKING_DIR)pylint.out
 
 LICENSE_OUT      = $(WORKING_DIR)license-check.out
 
-.PHONY: venv test clean distclean release-check release publish release-build
+RUFF_OUT		 = $(WORKING_DIR)ruff.out
+
+.PHONY: venv test clean distclean release-check release publish release-build ruff ruff-fix
 
 ## Defaults
 default: help		## Default operation is to print this help text
@@ -66,7 +68,7 @@ show-licenses: 				## Show licenses of imported modules
        UV_PROJECT_ENVIRONMENT=${VENVDIR}-dev uv add --dev pip-licenses && \
        UV_PROJECT_ENVIRONMENT=${VENVDIR}-dev uv run pip-licenses 2>&1 | tee ${LICENSE_OUT})
 
-bandit-test: 				## Run security test on source
+bandit: 				## Run security test on source
 	$(Q) echo "Running python security check with bandit on module code"
 	$(Q) UV_PROJECT_ENVIRONMENT=${VENVDIR}-dev uv add --dev bandit
 	@ UV_PROJECT_ENVIRONMENT=${VENVDIR}-dev uv run bandit -n 3 -r $(PACKAGE_DIR) -o bandit.log
@@ -84,26 +86,34 @@ test:                		## Run tox-based unit tests
 ######################################################################
 ## Linting
 
-lint:      ## Run lint on PON Automation using pylint
-	$(Q) UV_PROJECT_ENVIRONMENT=${VENVDIR}-dev uv add --dev pylint
-	$(Q) UV_PROJECT_ENVIRONMENT=${VENVDIR}-dev uv run pylint ${PYLINT_OPTS} ${PACKAGE_DIR} 2>&1 | tee ${PYLINT_OUT} && \
-       echo; echo "See \"file://${PYLINT_OUT}\" for lint report"
+lint: ruff
+
+ruff:      ## Run ruff lint checks on source (config in pyproject.toml [tool.ruff])
+	$(Q) UV_PROJECT_ENVIRONMENT=${VENVDIR}-dev uv add --dev ruff
+	@ UV_PROJECT_ENVIRONMENT=${VENVDIR}-dev uv run ruff check ${PACKAGE_DIR} 2>&1 | tee ${RUFF_OUT} && \
+       echo; echo "See \"file://${RUFF_OUT}\" for ruff report"
+
+ruff-fix:  ## Auto-fix ruff lint violations and reformat source
+	$(Q) UV_PROJECT_ENVIRONMENT=${VENVDIR}-dev uv add --dev ruff
+	@ UV_PROJECT_ENVIRONMENT=${VENVDIR}-dev uv run ruff check --fix ${PACKAGE_DIR}
+	@ UV_PROJECT_ENVIRONMENT=${VENVDIR}-dev uv run ruff format ${PACKAGE_DIR}
 
 ########################################################
 # Release related (Lint ran last since it probably will have errors until
 # the code is refactored (which is not planned at this time)
 #
 # TODO: Use github actions to perform all of our release procedures in the future
+#       (done: .github/workflows/release.yml, see docs/RELEASING.md; targets below are a local fallback)
 #
 ## Release Procedures
-release-check: distclean venv test bandit lint	## Clean distribution and run unit-test, security, and lint
+release-check: distclean venv test bandit lint ruff	## Clean distribution and run unit-test, security, and lint
 
 release-build: distclean      ## Run 'uv build' to create distribution (dist/) folder with uploadable tarballs
 	uv build --no-sources
 
 publish-dry-run:    ## Dry-run test of releasing tarball to pipy
 	$(Q) echo "Publishing dryrun verification to test-site"
-	uv publish --dry-run --token ${UV_PUBLISH_TOKEN} --publish-url https://test/pypi.org/legacy/
+	uv publish --dry-run --token ${UV_PUBLISH_TOKEN} --publish-url https://test.pypi.org/legacy/
 	$(Q) echo "Publishing dryrun to pypi"
 	uv publish --dry-run --token ${UV_PUBLISH_TOKEN}
 	$(Q) echo "${GREEN}SUCCESS${RESET}: Dry run of publishing package"
@@ -134,7 +144,7 @@ release: release-check release publish   ## Full build and publishing steps to p
 ######################################################################
 ## Utility
 clean:		## Cleanup directory of build and test artifacts
-	@ -rm -rf .tox *.coverage *.egg-info test/.pytest_cache ${PYLAMA_OUT} ${PYLINT_OUT} ${LICENSE_OUT}
+	@ -rm -rf .tox *.coverage *.egg-info test/.pytest_cache ${PYLAMA_OUT} ${PYLINT_OUT} ${LICENSE_OUT} ${RUFF_OUT}
 	@ -rm -rf ${PACKAGE_DIR}/ctre_sim ${PACKAGE_DIR}/logs
 	@ -find . -name '*.pyc' | xargs rm -f
 	@ -find . -name '__pycache__' | xargs rm -rf

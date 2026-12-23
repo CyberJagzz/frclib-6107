@@ -17,20 +17,20 @@
 
 from dataclasses import dataclass
 
+from pykit.autolog import autolog
 from wpimath.units import radians, radians_per_second, seconds
-
-from lib_6107.pykit.autolog import autolog
 
 
 class GyroIO:
     @autolog
-    @dataclass
+    @dataclass(slots=True)
     class GyroIOInputs:
         """
         Loggable inputs for a gyro sensor.
 
         Currently only the yaw (angle) and yaw rate
         """
+
         connected: bool = False
         yaw: radians = 0.0
         yaw_rate: radians_per_second = 0.0
@@ -44,7 +44,7 @@ class GyroIO:
         roll_timestamp: seconds = 0.0
         pitch_timestamp: seconds = 0.0
 
-    def updateInputs(self, inputs: GyroIOInputs) -> None:
+    def update_inputs(self, inputs: GyroIOInputs) -> None:
         pass
 
     def set_yaw(self, yaw_rad: radians) -> None:

@@ -36,6 +36,8 @@ htmlcov/
 .nox/
 .coverage
 .coverage.*
+frclib.coverage
+frclib.coverage.*
 .cache
 nosetests.xml
 coverage.xml
@@ -99,7 +101,11 @@ cython_debug/
 .pypirc
 .make/pypi-*.mk
 
-# AI - local only
-/.github/
-/guidance/
-Agent.md
+/.idea/frclib_6107 Example Robot.iml
+/.idea/lib_6107.iml
+/.idea/misc.xml
+/docs/notes
+/docs/frc-rule-skill-request.md
+/bandit.log
+/ruff.out
+/ruff-lint-report.md

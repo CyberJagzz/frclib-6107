@@ -26,12 +26,14 @@ For example, assume the RobotConstants class is defined as
 from dataclasses import dataclass
 from wpimath.units import kilograms, lbsToKilograms, meters, inchesToMeters
 
+
 @dataclass(slots=True)
 class RobotConstants:
     """
     Various constants related to the physical robot. Many of these need to be customized in your
     robot's implementations
     """
+
     MASS: kilograms = lbsToKilograms(80)
 
     X_WIDTH: meters = inchesToMeters(24)
@@ -52,13 +54,14 @@ from wpimath.units import kilograms, lbsToKilograms, meters, inchesToMeters
 from lib_6107.constants import RobotConstants
 
 from dataclasses import dataclass
+
+
 @dataclass(slots=True)
 class MyRobotConstants(RobotConstants):
-    
     MASS: kilograms = lbsToKilograms(110)
     X_WIDTH: meters = inchesToMeters(27)
     Y_WIDTH: meters = inchesToMeters(27)
-    
+
     ...
 
     MY_ADDITIONAL_VALUES: meters = ...
@@ -99,3 +102,8 @@ Supplementary information
 This is a small example project that consumes the lib-6107 module and is actually used to
 help with unit-testing of the library. The goal is for it to make use of the most common
 features with clear indications of what is being used and why.
+
+
+## Telemetry
+
+See [telemetry-users-guide.md](telemetry-users-guide.md) and [telemetry-2027-review.md](telemetry-2027-review.md).
